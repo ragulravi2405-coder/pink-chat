@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PinkChat — Realtime Messenger</title>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+<style>
+  /* ── Google Fonts ── */
+  @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;600;700;800&family=Pacifico&display=swap');
+
+  /* ── CSS Variables ── */
+  :root {
+    --pink-50:  #fff0f6;
+    --pink-100: #ffd6e8;
+    --pink-200: #ffb3d1;
+    --pink-300: #ff85b8;
+    --pink-400: #ff4d9a;
+    --pink-500: #f7007a;
+    --pink-600: #d4006a;
+    --pink-700: #a8005b;
+    --dark-bg:  #0d0010;
+    --dark-1:   #160019;
+    --dark-2:   #1e0026;
+    --dark-3:   #2a0033;
+    --glass:    rgba(255,255,255,0.06);
+    --glass-border: rgba(255,77,154,0.25);
+    --text-primary: #fff;
+    --text-secondary: #ffb3d1;
+    --text-muted: #a06080;
+    --bubble-out: linear-gradient(135deg,#f7007a,#c200c2);
+    --bubble-in:  rgba(255,255,255,0.08);
+    --shadow-pink: 0 0 30px rgba(247,0,122,0.3);
+    --radius: 18px;
+    --font-main: 'Nunito', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    font-family: var(--font-main);
+    background: var(--dark-bg);
+    color: var(--text-primary);
+    overflow: hidden;
+  }
+
+  /* ───── ANIMATED BG ───── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 15% 20%, rgba(200,0,100,0.18) 0%, transparent 70%),
+      radial-gradient(ellipse 50% 60% at 85% 75%, rgba(150,0,150,0.15) 0%, transparent 70%),
+      radial-gradient(ellipse 40% 40% at 50% 50%, rgba(247,0,122,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  /* ───── PAGES ───── */
+  .page { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; transition: opacity .4s, transform .4s; }
+  .page.hidden { opacity: 0; pointer-events: none; transform: translateY(20px); }
+
+  /* ───── AUTH PAGE ───── */
+  #auth-page { background: transparent; }
+
+  .auth-card {
+    position: relative;
+    width: 100%; max-width: 420px;
+    margin: 16px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    border-radius: 28px;
+    padding: 44px 40px 40px;
+    backdrop-filter: blur(24px);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5), var(--shadow-pink);
+    animation: cardIn .6s cubic-bezier(.16,1,.3,1);
+  }
+
+  @keyframes cardIn { from { opacity:0; transform:translateY(30px) scale(.97); } }
+
+  .auth-logo {
+    display: flex; align-items: center; gap: 10px;
+    justify-content: center; margin-bottom: 8px;
+  }
+  .auth-logo-icon {
+    width: 46px; height: 46px; border-radius: 14px;
+    background: var(--bubble-out);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; box-shadow: var(--shadow-pink);
+  }
+  .auth-logo-text {
+    font-family: 'Pacifico', cursive;
+    font-size: 28px; color: var(--pink-300);
+    letter-spacing: -0.5px;
+  }
+
+  .auth-tagline { text-align:center; color: var(--text-muted); font-size: 13.5px; margin-bottom: 32px; }
+
+  .tab-row {
+    display: flex; gap: 0; border-radius: 14px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--glass-border);
+    margin-bottom: 28px; overflow: hidden;
+  }
+  .tab-btn {
+    flex: 1; padding: 11px; border: none; cursor: pointer;
+    background: transparent; color: var(--text-muted);
+    font-family: var(--font-main); font-size: 14px; font-weight: 700;
+    transition: all .25s;
+  }
+  .tab-btn.active {
+    background: var(--bubble-out);
+    color: #fff;
+    box-shadow: var(--shadow-pink);
+  }
+
+  .form-group { margin-bottom: 18px; }
+  .form-label { display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 7px; letter-spacing: .5px; text-transform: uppercase; }
+  .form-input {
+    width: 100%; padding: 13px 16px; border-radius: 13px;
+    background: rgba(255,255,255,0.06); border: 1.5px solid rgba(255,77,154,0.2);
+    color: #fff; font-family: var(--font-main); font-size: 15px;
+    transition: border-color .2s, box-shadow .2s; outline: none;
+  }
+  .form-input::placeholder { color: var(--text-muted); }
+  .form-input:focus { border-color: var(--pink-400); box-shadow: 0 0 0 3px rgba(247,0,122,0.15); }
+
+  .btn-primary {
+    width: 100%; padding: 15px; border: none; border-radius: 14px;
+    background: var(--bubble-out); color: #fff;
+    font-family: var(--font-main); font-size: 16px; font-weight: 800;
+    cursor: pointer; letter-spacing: .3px;
+    box-shadow: 0 6px 24px rgba(247,0,122,0.4);
+    transition: transform .15s, box-shadow .15s;
+    margin-top: 4px;
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 32px rgba(247,0,122,0.5); }
+  .btn-primary:active { transform: translateY(0); }
+
+  .auth-error {
+    background: rgba(255,50,100,.12); border: 1px solid rgba(255,50,100,.3);
+    border-radius: 10px; padding: 10px 14px;
+    font-size: 13px; color: #ff6b9d; margin-top: 14px;
+    display: none;
+  }
+  .auth-error.show { display: block; }
+
+  /* ───── CHAT PAGE ───── */
+  #chat-page {
+    align-items: stretch; justify-content: stretch;
+    flex-direction: column;
+    background: var(--dark-bg);
+  }
+
+  .chat-layout {
+    display: flex; flex-direction: column;
+    height: 100dvh; width: 100%;
+  }
+
+  /* Header */
+  .chat-header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 20px;
+    background: rgba(22,0,25,0.85);
+    border-bottom: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px);
+    z-index: 50; flex-shrink: 0;
+    box-shadow: 0 2px 20px rgba(0,0,0,0.4);
+  }
+
+  .header-avatar {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: var(--bubble-out); display: flex; align-items: center;
+    justify-content: center; font-size: 18px; font-weight: 800;
+    flex-shrink: 0; box-shadow: var(--shadow-pink);
+  }
+
+  .header-info { flex: 1; min-width: 0; }
+  .header-title {
+    font-family: 'Pacifico', cursive;
+    font-size: 19px; color: var(--pink-300); line-height: 1;
+  }
+  .header-status { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+  .online-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #4cff91; margin-right: 5px; box-shadow: 0 0 6px #4cff91; }
+
+  .header-user {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .header-username {
+    font-size: 13px; color: var(--text-secondary); font-weight: 700;
+    max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .btn-logout {
+    background: rgba(255,77,154,0.12); border: 1px solid var(--glass-border);
+    color: var(--pink-300); border-radius: 10px; padding: 7px 14px;
+    font-family: var(--font-main); font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: background .2s;
+  }
+  .btn-logout:hover { background: rgba(255,77,154,0.25); }
+
+  /* Messages area */
+  .messages-area {
+    flex: 1; overflow-y: auto; padding: 16px 16px 8px;
+    display: flex; flex-direction: column; gap: 4px;
+    scroll-behavior: smooth;
+  }
+  .messages-area::-webkit-scrollbar { width: 4px; }
+  .messages-area::-webkit-scrollbar-thumb { background: var(--glass-border); border-radius: 4px; }
+
+  /* Date divider */
+  .date-divider {
+    display: flex; align-items: center; gap: 10px;
+    color: var(--text-muted); font-size: 11.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px;
+    margin: 10px 0;
+  }
+  .date-divider::before, .date-divider::after {
+    content: ''; flex: 1; height: 1px; background: var(--glass-border);
+  }
+
+  /* Bubbles */
+  .msg-wrapper {
+    display: flex; flex-direction: column;
+    animation: msgIn .25s cubic-bezier(.34,1.56,.64,1);
+  }
+  @keyframes msgIn { from { opacity:0; transform:translateY(8px) scale(.97); } }
+
+  .msg-wrapper.out { align-items: flex-end; }
+  .msg-wrapper.in  { align-items: flex-start; }
+
+  .bubble-sender {
+    font-size: 11px; font-weight: 800; color: var(--pink-300);
+    margin-bottom: 4px; padding: 0 4px;
+    letter-spacing: .3px; text-transform: uppercase;
+  }
+  .msg-wrapper.out .bubble-sender { color: var(--pink-200); }
+
+  .bubble {
+    max-width: min(75%, 420px);
+    padding: 10px 14px 8px;
+    border-radius: 18px;
+    font-size: 14.5px; line-height: 1.45;
+    position: relative; word-break: break-word;
+  }
+  .msg-wrapper.out .bubble {
+    background: var(--bubble-out);
+    border-bottom-right-radius: 4px;
+    box-shadow: 0 4px 16px rgba(247,0,122,0.35);
+    color: #fff;
+  }
+  .msg-wrapper.in .bubble {
+    background: var(--bubble-in);
+    border: 1px solid var(--glass-border);
+    border-bottom-left-radius: 4px;
+    backdrop-filter: blur(10px);
+    color: var(--text-primary);
+  }
+
+  .bubble-footer {
+    display: flex; align-items: center; gap: 6px;
+    justify-content: flex-end; margin-top: 5px;
+  }
+  .bubble-time { font-size: 10.5px; color: rgba(255,255,255,0.55); white-space: nowrap; }
+  .msg-wrapper.in .bubble-time { color: var(--text-muted); }
+
+  .btn-delete {
+    background: none; border: none; cursor: pointer;
+    color: rgba(255,255,255,0.4); font-size: 13px; padding: 0;
+    line-height: 1; transition: color .2s, transform .2s;
+    opacity: 0;
+  }
+  .bubble:hover .btn-delete { opacity: 1; }
+  .btn-delete:hover { color: #ff4d4d; transform: scale(1.2); }
+
+  /* Input bar */
+  .input-bar {
+    display: flex; align-items: flex-end; gap: 10px;
+    padding: 12px 16px 16px;
+    background: rgba(22,0,25,0.9);
+    border-top: 1px solid var(--glass-border);
+    backdrop-filter: blur(20px);
+    flex-shrink: 0;
+  }
+
+  .input-wrap { flex: 1; position: relative; }
+  .msg-input {
+    width: 100%; padding: 13px 46px 13px 18px;
+    background: rgba(255,255,255,0.07);
+    border: 1.5px solid rgba(255,77,154,0.2);
+    border-radius: 24px; color: #fff;
+    font-family: var(--font-main); font-size: 14.5px;
+    resize: none; outline: none; max-height: 120px;
+    transition: border-color .2s, box-shadow .2s;
+    line-height: 1.4;
+  }
+  .msg-input::placeholder { color: var(--text-muted); }
+  .msg-input:focus { border-color: var(--pink-400); box-shadow: 0 0 0 3px rgba(247,0,122,0.12); }
+
+  .emoji-btn {
+    position: absolute; right: 12px; bottom: 12px;
+    background: none; border: none; font-size: 20px; cursor: pointer;
+    color: var(--text-muted); line-height: 1; transition: transform .2s;
+  }
+  .emoji-btn:hover { transform: scale(1.2); }
+
+  .send-btn {
+    width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0;
+    background: var(--bubble-out); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 16px rgba(247,0,122,0.4);
+    transition: transform .15s, box-shadow .15s;
+  }
+  .send-btn:hover { transform: scale(1.08); box-shadow: 0 6px 24px rgba(247,0,122,0.55); }
+  .send-btn:active { transform: scale(.95); }
+  .send-btn svg { width: 20px; height: 20px; fill: #fff; transform: translateX(1px); }
+
+  /* Empty state */
+  .empty-state {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    color: var(--text-muted); padding: 40px;
+    text-align: center;
+  }
+  .empty-state-icon { font-size: 52px; opacity: .5; }
+  .empty-state-title { font-size: 17px; font-weight: 700; color: var(--text-secondary); }
+  .empty-state-sub { font-size: 13px; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(10px);
+    background: rgba(30,0,38,0.95); border: 1px solid var(--glass-border);
+    color: var(--text-secondary); font-size: 13px; font-weight: 600;
+    padding: 10px 20px; border-radius: 100px; z-index: 9999;
+    opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none;
+    backdrop-filter: blur(16px);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Emoji picker */
+  .emoji-panel {
+    position: absolute; bottom: 60px; right: 0;
+    background: var(--dark-2); border: 1px solid var(--glass-border);
+    border-radius: 16px; padding: 12px; display: flex; flex-wrap: wrap;
+    gap: 6px; max-width: 260px; z-index: 100;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+    display: none;
+  }
+  .emoji-panel.open { display: flex; }
+  .emoji-item { font-size: 22px; cursor: pointer; padding: 4px; border-radius: 8px; transition: background .15s; }
+  .emoji-item:hover { background: rgba(255,255,255,0.08); }
+
+  /* Loading spinner */
+  .spinner {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.2);
+    border-top-color: #fff;
+    animation: spin .7s linear infinite; display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Mobile */
+  @media (max-width: 480px) {
+    .auth-card { padding: 36px 24px 32px; }
+    .header-username { max-width: 70px; }
+    .bubble { max-width: 88%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ══ AUTH PAGE ══ -->
+<div class="page" id="auth-page">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="auth-logo-icon">💬</div>
+      <span class="auth-logo-text">PinkChat</span>
+    </div>
+    <p class="auth-tagline">Connect & chat in real time ✨</p>
+
+    <div class="tab-row">
+      <button class="tab-btn active" id="tab-login" onclick="switchTab('login')">Sign In</button>
+      <button class="tab-btn" id="tab-signup" onclick="switchTab('signup')">Sign Up</button>
+    </div>
+
+    <!-- Login form -->
+    <div id="form-login">
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" id="login-email" type="email" placeholder="you@email.com" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-input" id="login-pass" type="password" placeholder="••••••••" />
+      </div>
+      <button class="btn-primary" id="btn-login" onclick="doLogin()">Sign In</button>
+    </div>
+
+    <!-- Signup form -->
+    <div id="form-signup" style="display:none;">
+      <div class="form-group">
+        <label class="form-label">Username</label>
+        <input class="form-input" id="signup-name" type="text" placeholder="CoolName123" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Email</label>
+        <input class="form-input" id="signup-email" type="email" placeholder="you@email.com" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="form-input" id="signup-pass" type="password" placeholder="min 6 characters" />
+      </div>
+      <button class="btn-primary" id="btn-signup" onclick="doSignup()">Create Account</button>
+    </div>
+
+    <div class="auth-error" id="auth-error"></div>
+  </div>
+</div>
+
+<!-- ══ CHAT PAGE ══ -->
+<div class="page hidden" id="chat-page">
+  <div class="chat-layout">
+
+    <!-- Header -->
+    <div class="chat-header">
+      <div class="header-avatar" id="header-avatar">💬</div>
+      <div class="header-info">
+        <div class="header-title">PinkChat</div>
+        <div class="header-status"><span class="online-dot"></span>Global Room</div>
+      </div>
+      <div class="header-user">
+        <span class="header-username" id="header-username"></span>
+        <button class="btn-logout" onclick="doLogout()">⏻ Out</button>
+      </div>
+    </div>
+
+    <!-- Messages -->
+    <div class="messages-area" id="messages-area">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-state-icon">🌸</div>
+        <div class="empty-state-title">No messages yet</div>
+        <div class="empty-state-sub">Be the first to say hello!</div>
+      </div>
+    </div>
+
+    <!-- Input -->
+    <div class="input-bar">
+      <div class="input-wrap">
+        <textarea class="msg-input" id="msg-input" rows="1" placeholder="Type a message…" onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <button class="emoji-btn" onclick="toggleEmoji(event)" title="Emoji">😊</button>
+        <div class="emoji-panel" id="emoji-panel"></div>
+      </div>
+      <button class="send-btn" onclick="sendMessage()" title="Send">
+        <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ══════════════════════════════════════════
+   🔥  FIREBASE CONFIG — PASTE YOUR CONFIG HERE
+   ══════════════════════════════════════════ */
+const firebaseConfig = {
+   apiKey: "AIzaSyDF6TbtIXcJuj97FhfkOq-vq5GeJBMbUYM",
+  authDomain: "baviclipmart.firebaseapp.com",
+  databaseURL: "https://baviclipmart-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "baviclipmart",
+  storageBucket: "baviclipmart.firebasestorage.app",
+  messagingSenderId: "508973564396",
+  appId: "1:508973564396:web:21b1ad184e2efe658b40c9",
+  measurementId: "G-734L62ECZZ"
+};
+
+/* ══ Init ══ */
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db   = firebase.firestore();
+const COLLECTION = "pinkchat_messages";
+
+let currentUser  = null;
+let unsubMessages = null;
+
+/* ══ AUTH STATE ══ */
+auth.onAuthStateChanged(async user => {
+  if (user) {
+    currentUser = user;
+    // Get display name from Firestore profile
+    const snap = await db.collection("pinkchat_users").doc(user.uid).get();
+    if (snap.exists) currentUser.displayName = snap.data().username;
+    showChat();
+  } else {
+    currentUser = null;
+    showAuth();
+  }
+});
+
+/* ══ TAB SWITCH ══ */
+function switchTab(tab) {
+  document.getElementById('form-login').style.display  = tab==='login'  ? 'block' : 'none';
+  document.getElementById('form-signup').style.display = tab==='signup' ? 'block' : 'none';
+  document.getElementById('tab-login').classList.toggle('active',  tab==='login');
+  document.getElementById('tab-signup').classList.toggle('active', tab==='signup');
+  hideError();
+}
+
+/* ══ AUTH ACTIONS ══ */
+async function doSignup() {
+  const name  = document.getElementById('signup-name').value.trim();
+  const email = document.getElementById('signup-email').value.trim();
+  const pass  = document.getElementById('signup-pass').value;
+  if (!name || !email || !pass) { showError("All fields required."); return; }
+  if (pass.length < 6) { showError("Password must be at least 6 characters."); return; }
+  setLoading('btn-signup', true);
+  try {
+    const cred = await auth.createUserWithEmailAndPassword(email, pass);
+    await db.collection("pinkchat_users").doc(cred.user.uid).set({ username: name, email, createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+    cred.user.displayName = name;
+    currentUser = cred.user;
+  } catch(e) { showError(friendlyError(e)); }
+  setLoading('btn-signup', false);
+}
+
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const pass  = document.getElementById('login-pass').value;
+  if (!email || !pass) { showError("Enter email and password."); return; }
+  setLoading('btn-login', true);
+  try {
+    await auth.signInWithEmailAndPassword(email, pass);
+  } catch(e) { showError(friendlyError(e)); }
+  setLoading('btn-login', false);
+}
+
+async function doLogout() {
+  if (unsubMessages) unsubMessages();
+  await auth.signOut();
+  showToast("Logged out 👋");
+}
+
+/* ══ SHOW PAGES ══ */
+function showChat() {
+  document.getElementById('auth-page').classList.add('hidden');
+  document.getElementById('chat-page').classList.remove('hidden');
+  const name = currentUser.displayName || currentUser.email.split('@')[0];
+  document.getElementById('header-username').textContent = name;
+  document.getElementById('header-avatar').textContent = name[0].toUpperCase();
+  loadMessages();
+}
+
+function showAuth() {
+  document.getElementById('chat-page').classList.add('hidden');
+  document.getElementById('auth-page').classList.remove('hidden');
+  if (unsubMessages) { unsubMessages(); unsubMessages = null; }
+}
+
+/* ══ MESSAGES ══ */
+function loadMessages() {
+  const area = document.getElementById('messages-area');
+  unsubMessages = db.collection(COLLECTION)
+    .orderBy("timestamp","asc")
+    .onSnapshot(snap => {
+      const wasAtBottom = isAtBottom();
+      renderMessages(snap.docs);
+      if (wasAtBottom || snap.docChanges().some(c => c.type==='added' && c.doc.data().uid===currentUser.uid)) {
+        scrollBottom();
+      }
+    });
+}
+
+function renderMessages(docs) {
+  const area = document.getElementById('messages-area');
+  const empty = document.getElementById('empty-state');
+  if (docs.length === 0) { empty.style.display = 'flex'; area.innerHTML = ''; area.appendChild(empty); return; }
+  empty.style.display = 'none';
+
+  // Rebuild DOM efficiently
+  const existing = {};
+  area.querySelectorAll('[data-id]').forEach(el => existing[el.dataset.id] = el);
+  const ids = new Set();
+
+  let lastDate = '';
+  docs.forEach(doc => {
+    ids.add(doc.id);
+    const d = doc.data();
+    const isOwn = d.uid === currentUser.uid;
+
+    // Date divider
+    const dateStr = d.timestamp ? formatDate(d.timestamp.toDate()) : 'Today';
+    if (dateStr !== lastDate) {
+      lastDate = dateStr;
+      const divId = 'div-' + dateStr;
+      if (!area.querySelector('#' + CSS.escape(divId))) {
+        const div = document.createElement('div');
+        div.className = 'date-divider'; div.id = divId;
+        div.textContent = dateStr;
+        area.appendChild(div);
+      }
+    }
+
+    if (!existing[doc.id]) {
+      const w = buildBubble(doc.id, d, isOwn);
+      area.appendChild(w);
+    }
+  });
+
+  // Remove deleted
+  Object.keys(existing).forEach(id => { if (!ids.has(id)) existing[id].remove(); });
+}
+
+function buildBubble(id, d, isOwn) {
+  const w = document.createElement('div');
+  w.className = `msg-wrapper ${isOwn ? 'out' : 'in'}`;
+  w.dataset.id = id;
+
+  const name = d.username || 'Unknown';
+  const time = d.timestamp ? formatTime(d.timestamp.toDate()) : '';
+  const text = escapeHtml(d.text);
+
+  const deleteBtn = isOwn
+    ? `<button class="btn-delete" onclick="deleteMsg('${id}')" title="Delete">🗑</button>`
+    : '';
+
+  w.innerHTML = `
+    <div class="bubble-sender">${isOwn ? 'You' : escapeHtml(name)}</div>
+    <div class="bubble">
+      ${text}
+      <div class="bubble-footer">
+        ${deleteBtn}
+        <span class="bubble-time">${time}</span>
+      </div>
+    </div>`;
+  return w;
+}
+
+async function sendMessage() {
+  const input = document.getElementById('msg-input');
+  const text = input.value.trim();
+  if (!text || !currentUser) return;
+  input.value = ''; autoResize(input);
+  closeEmoji();
+  const name = currentUser.displayName || currentUser.email.split('@')[0];
+  try {
+    await db.collection(COLLECTION).add({
+      text, uid: currentUser.uid, username: name,
+      timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    });
+  } catch(e) { showToast("Failed to send 😢"); console.error(e); }
+}
+
+async function deleteMsg(id) {
+  try {
+    await db.collection(COLLECTION).doc(id).delete();
+    showToast("Message deleted");
+  } catch(e) { showToast("Couldn't delete"); }
+}
+
+/* ══ HELPERS ══ */
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function isAtBottom() {
+  const a = document.getElementById('messages-area');
+  return a.scrollHeight - a.scrollTop - a.clientHeight < 80;
+}
+function scrollBottom() {
+  const a = document.getElementById('messages-area');
+  setTimeout(() => a.scrollTop = a.scrollHeight, 50);
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+}
+function formatDate(date) {
+  const today = new Date(); const yesterday = new Date(today); yesterday.setDate(today.getDate()-1);
+  if (date.toDateString() === today.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' });
+}
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/\n/g,'<br>');
+}
+
+/* ══ ERROR / TOAST ══ */
+function showError(msg) {
+  const el = document.getElementById('auth-error');
+  el.textContent = '⚠ ' + msg; el.classList.add('show');
+}
+function hideError() { document.getElementById('auth-error').classList.remove('show'); }
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function friendlyError(e) {
+  const map = {
+    'auth/user-not-found':     'No account with that email.',
+    'auth/wrong-password':     'Incorrect password.',
+    'auth/email-already-in-use': 'Email already registered.',
+    'auth/invalid-email':      'Invalid email address.',
+    'auth/weak-password':      'Password too weak.',
+    'auth/too-many-requests':  'Too many attempts. Try later.',
+    'auth/network-request-failed': 'Network error. Check connection.',
+    'auth/invalid-api-key':    'Invalid Firebase API key. Check your config.',
+    'auth/configuration-not-found': 'Firebase not configured. Add your config.',
+  };
+  return map[e.code] || e.message || 'Something went wrong.';
+}
+
+function setLoading(btnId, loading) {
+  const btn = document.getElementById(btnId);
+  btn.disabled = loading;
+  btn.innerHTML = loading ? '<span class="spinner"></span>' : (btnId==='btn-login' ? 'Sign In' : 'Create Account');
+}
+
+/* ══ EMOJI PICKER ══ */
+const EMOJIS = ['😊','😂','❤️','🔥','👍','🎉','😍','🙏','✨','💖','🌸','😎','🤩','😘','💃','🫶','🥰','💕','😁','👏','🤣','😭','🥳','💯','🌈'];
+
+function buildEmojiPanel() {
+  const panel = document.getElementById('emoji-panel');
+  if (panel.children.length) return;
+  EMOJIS.forEach(e => {
+    const btn = document.createElement('span');
+    btn.className = 'emoji-item'; btn.textContent = e;
+    btn.onclick = () => insertEmoji(e);
+    panel.appendChild(btn);
+  });
+}
+function toggleEmoji(e) {
+  e.stopPropagation(); buildEmojiPanel();
+  document.getElementById('emoji-panel').classList.toggle('open');
+}
+function insertEmoji(emoji) {
+  const inp = document.getElementById('msg-input');
+  const s = inp.selectionStart, end = inp.selectionEnd;
+  inp.value = inp.value.slice(0,s) + emoji + inp.value.slice(end);
+  inp.selectionStart = inp.selectionEnd = s + emoji.length;
+  inp.focus();
+}
+function closeEmoji() { document.getElementById('emoji-panel').classList.remove('open'); }
+document.addEventListener('click', e => { if (!e.target.closest('.input-wrap')) closeEmoji(); });
+
+/* ══ ENTER KEY on auth inputs ══ */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (!document.getElementById('auth-page').classList.contains('hidden')) {
+    if (document.getElementById('form-login').style.display !== 'none') doLogin();
+    else doSignup();
+  }
+});
+</script>
+</body>
+</html>
